@@ -4,6 +4,7 @@
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const WHATSAPP_NUMBER = "919894624664"; // confirm with client
   const STUDIO_EMAIL = "formsandspaces2007@gmail.com";
+  const MAX_WA_URL_LEN = 1950;
 
   const CATEGORY_META = [
     { key: "residential", label: "Residential" },
@@ -25,6 +26,40 @@
   };
   window.addEventListener("scroll", updateHeader, { passive: true });
   updateHeader();
+
+  // Toast helper
+  const toastEl = document.getElementById("copy-toast");
+  let toastTimer = null;
+  const showToast = (msg = "Copied") => {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2200);
+  };
+
+  // Reliable clipboard copy helper with textarea fallback
+  const copyText = async (text) => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        showToast("Copied");
+        return true;
+      }
+    } catch (_) { /* fall through */ }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
+    document.body.removeChild(ta);
+    showToast(ok ? "Copied" : text);
+    return ok;
+  };
 
   // Mobile navigation drawer
   const menuToggle = document.querySelector(".menu-toggle");
@@ -49,6 +84,59 @@
     });
   }
 
+  // Desktop Call Fallback (wide screen, fine pointer, hover)
+  const callModal = document.getElementById("call-modal");
+  const callModalNum = document.getElementById("call-modal-title");
+  const callCopyBtn = document.getElementById("call-copy-btn");
+  const callDialLink = document.getElementById("call-dial-link");
+  const isDesktopPointer = () =>
+    window.matchMedia("(min-width: 900px) and (hover: hover) and (pointer: fine)").matches;
+  let activePhoneDisplay = "+91 98946 24664";
+  let lastCallTrigger = null;
+
+  const openCallModal = (displayNum, href, trigger) => {
+    if (!callModal) return;
+    activePhoneDisplay = displayNum;
+    lastCallTrigger = trigger || document.activeElement;
+    if (callModalNum) callModalNum.textContent = displayNum;
+    if (callDialLink) callDialLink.href = href;
+    callModal.hidden = false;
+    document.body.style.overflow = "hidden";
+    if (callCopyBtn) callCopyBtn.focus();
+  };
+  const closeCallModal = () => {
+    if (!callModal || callModal.hidden) return;
+    callModal.hidden = true;
+    document.body.style.overflow = "";
+    if (lastCallTrigger && typeof lastCallTrigger.focus === "function") lastCallTrigger.focus();
+  };
+
+  document.querySelectorAll('a[href^="tel:"]').forEach((link) => {
+    if (link.id === "call-dial-link") return; // direct tel inside modal
+    link.addEventListener("click", (e) => {
+      if (isDesktopPointer()) {
+        e.preventDefault();
+        const displayNum = link.dataset.callDisplay || link.textContent.trim();
+        openCallModal(displayNum, link.getAttribute("href"), link);
+      }
+    });
+  });
+  if (callCopyBtn) {
+    callCopyBtn.addEventListener("click", () => copyText(activePhoneDisplay));
+  }
+  if (callModal) {
+    callModal.querySelectorAll("[data-call-close]").forEach((el) => el.addEventListener("click", closeCallModal));
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !callModal.hidden) closeCallModal();
+    });
+  }
+
+  // Direct Copy Email button
+  const copyEmailBtn = document.getElementById("copy-email-btn");
+  if (copyEmailBtn) {
+    copyEmailBtn.addEventListener("click", () => copyText(STUDIO_EMAIL));
+  }
+
   // Scroll-triggered fades & image mask reveals
   const revealEls = document.querySelectorAll(".reveal, .reveal-mask");
   if (!reducedMotion && "IntersectionObserver" in window) {
@@ -69,7 +157,6 @@
   }
 
   // Hide compact WhatsApp button when Hero, Contact, or Footer is in view
-  // (keeps Hero buttons & Contact form 100% unobstructed)
   const waBtn = document.getElementById("wa-float");
   const heroSec = document.getElementById("top");
   const contactSec = document.getElementById("contact");
@@ -100,7 +187,7 @@
       el.textContent = `${target}${suffix}`;
       return;
     }
-    const duration = 1250;
+    const duration = 1200;
     const start = performance.now();
     const tick = (now) => {
       const p = Math.min((now - start) / duration, 1);
@@ -137,7 +224,7 @@
     const lerp = () => {
       curX += (targetX - curX) * 0.16;
       curY += (targetY - curY) * 0.16;
-      preview.style.transform = `translate3d(${(curX + 26).toFixed(1)}px, ${(curY - 110).toFixed(1)}px, 0) scale(${active ? 1 : 0.92})`;
+      preview.style.transform = `translate3d(${(curX + 26).toFixed(1)}px, ${(curY - 105).toFixed(1)}px, 0) scale(${active ? 1 : 0.92})`;
       if (active || Math.abs(targetX - curX) > 0.5 || Math.abs(targetY - curY) > 0.5) {
         rafId = requestAnimationFrame(lerp);
       } else {
@@ -150,12 +237,9 @@
         previewImg.src = src;
         previewImg.alt = alt || "";
       }
-      targetX = Math.min(e.clientX, window.innerWidth - 420);
-      targetY = Math.max(130, Math.min(e.clientY, window.innerHeight - 130));
-      if (!active) {
-        curX = targetX;
-        curY = targetY;
-      }
+      targetX = Math.min(e.clientX, window.innerWidth - 390);
+      targetY = Math.max(125, Math.min(e.clientY, window.innerHeight - 125));
+      if (!active) { curX = targetX; curY = targetY; }
       active = true;
       preview.classList.add("is-active");
       if (!rafId) rafId = requestAnimationFrame(lerp);
@@ -167,22 +251,16 @@
       item.addEventListener("mouseenter", (e) => showAt(e, src, alt));
       item.addEventListener("mousemove", (e) => showAt(e, src, alt));
     });
-
     indexEl.addEventListener("mouseleave", () => {
       active = false;
       preview.classList.remove("is-active");
     });
-
-    // Hide floating preview whenever scrolling away or opening lightbox
     window.addEventListener("scroll", () => {
-      if (active) {
-        active = false;
-        preview.classList.remove("is-active");
-      }
+      if (active) { active = false; preview.classList.remove("is-active"); }
     }, { passive: true });
   }
 
-  // Click-to-play Showreel (no autoplay)
+  // Click-to-play 16:9 Showreel (zero black bars, no autoplay)
   const playBtn = document.getElementById("play-showreel");
   const player = document.getElementById("showreel-player");
   if (playBtn && player) {
@@ -190,7 +268,7 @@
       const vid = player.dataset.youtubeId;
       if (!vid) return;
       const iframe = document.createElement("iframe");
-      iframe.src = `https://www.youtube.com/embed/${vid}?autoplay=1&rel=0`;
+      iframe.src = `https://www.youtube.com/embed/${vid}?autoplay=1&rel=0&playsinline=1`;
       iframe.title = "Forms & Spaces Showreel";
       iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
       iframe.allowFullscreen = true;
@@ -341,26 +419,147 @@
     });
   }
 
-  // Enquiry Form (WhatsApp & Email handoff)
+  // Enquiry Form: validation + safe URL builders (exposed on window for automated check)
   const form = document.getElementById("enquiry-form");
   const statusEl = document.getElementById("form-status");
   const emailBtn = document.getElementById("send-email-btn");
+  const gmailBtn = document.getElementById("form-gmail-btn");
+
+  const fName = document.getElementById("f-name");
+  const fPhone = document.getElementById("f-phone");
+  const fEmail = document.getElementById("f-email");
+  const fType = document.getElementById("f-type");
+  const fMsg = document.getElementById("f-msg");
+
+  const setErr = (input, errId, msg) => {
+    const errEl = document.getElementById(errId);
+    if (errEl) errEl.textContent = msg || "";
+    if (input) input.setAttribute("aria-invalid", msg ? "true" : "false");
+  };
+
+  const normalizeIndianPhone = (raw) => String(raw || "").replace(/[\s\-().]/g, "");
+  const isValidIndianMobile = (raw) => {
+    const clean = normalizeIndianPhone(raw);
+    return /^(?:\+?91|0)?[6-9]\d{9}$/.test(clean);
+  };
+  const isValidEmail = (raw) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(raw || "").trim());
+
+  const safeTruncateForWa = (prefix, bodyText) => {
+    const base = `https://wa.me/${WHATSAPP_NUMBER}?text=`;
+    let full = `${prefix}${bodyText}`;
+    if ((base + encodeURIComponent(full)).length <= MAX_WA_URL_LEN) {
+      return base + encodeURIComponent(full);
+    }
+    // Trim cleanly by Unicode code points so emojis/Tamil glyphs never split mid-surrogate
+    const chars = Array.from(bodyText);
+    let lo = 0, hi = chars.length, best = "";
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const cand = `${prefix}${chars.slice(0, mid).join("")}...`;
+      if ((base + encodeURIComponent(cand)).length <= MAX_WA_URL_LEN) {
+        best = cand;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return base + encodeURIComponent(best || prefix.trim());
+  };
+
+  const buildMessageFields = (b) => {
+    const name = String(b?.name ?? "").trim();
+    const phone = String(b?.phone ?? "").trim();
+    const email = String(b?.email ?? "").trim();
+    const type = String(b?.type ?? "Residential").trim() || "Residential";
+    const message = String(b?.message ?? "").trim().replace(/\r\n/g, "\n");
+    return { name, phone, email, type, message };
+  };
+
+  const buildWhatsAppUrl = (raw) => {
+    const b = buildMessageFields(raw);
+    const headerLines = [
+      "Hello Forms & Spaces,",
+      `Name: ${b.name}`,
+      b.phone ? `Phone: ${b.phone}` : null,
+      b.email ? `Email: ${b.email}` : null,
+      `Category: ${b.type}`,
+      "Project brief: ",
+    ].filter(Boolean);
+    const prefix = headerLines.join("\n");
+    return safeTruncateForWa(prefix, b.message);
+  };
+
+  const buildEmailParts = (raw) => {
+    const b = buildMessageFields(raw);
+    const subject = `Project Enquiry — ${b.type} (${b.name})`;
+    const bodyLines = [
+      `Name: ${b.name}`,
+      b.phone ? `Phone: ${b.phone}` : null,
+      b.email ? `Email: ${b.email}` : null,
+      `Category: ${b.type}`,
+      "",
+      "Project brief:",
+      b.message.replace(/\n/g, "\r\n"),
+    ].filter((v) => v !== null);
+    const body = bodyLines.join("\r\n");
+    const mailto = `mailto:${STUDIO_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    const gmail = `https://mail.google.com/mail/?view=cm&to=${encodeURIComponent(STUDIO_EMAIL)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    return { subject, body, mailto, gmail };
+  };
+
+  // Exposed strictly for automated read-only URL validation testing
+  window.__FS_CONTACT__ = { buildWhatsAppUrl, buildEmailParts, isValidIndianMobile, isValidEmail };
 
   const getBrief = () => ({
-    name: (document.getElementById("f-name")?.value || "").trim(),
-    phone: (document.getElementById("f-phone")?.value || "").trim(),
-    email: (document.getElementById("f-email")?.value || "").trim(),
-    type: document.getElementById("f-type")?.value || "Residential",
-    message: (document.getElementById("f-msg")?.value || "").trim(),
+    name: (fName?.value || "").trim(),
+    phone: (fPhone?.value || "").trim(),
+    email: (fEmail?.value || "").trim(),
+    type: fType?.value || "Residential",
+    message: (fMsg?.value || "").trim(),
   });
 
   const validateBrief = (b) => {
-    if (!b.name || !b.phone || !b.message) {
-      if (statusEl) statusEl.textContent = "Please enter your name, phone number, and project brief.";
-      return false;
+    let ok = true;
+    setErr(fName, "err-name", "");
+    setErr(fPhone, "err-phone", "");
+    setErr(fEmail, "err-email", "");
+    setErr(fMsg, "err-msg", "");
+
+    if (!b.name) {
+      setErr(fName, "err-name", "Please enter your name.");
+      ok = false;
     }
-    if (statusEl) statusEl.textContent = "";
-    return true;
+
+    const hasPhone = b.phone.length > 0;
+    const hasEmail = b.email.length > 0;
+    if (!hasPhone && !hasEmail) {
+      setErr(fPhone, "err-phone", "Enter a 10-digit mobile number or an email address.");
+      setErr(fEmail, "err-email", "Or enter your email address.");
+      ok = false;
+    } else {
+      if (hasPhone && !isValidIndianMobile(b.phone)) {
+        setErr(fPhone, "err-phone", "Enter a valid 10-digit Indian mobile number (optional +91).");
+        ok = false;
+      }
+      if (hasEmail && !isValidEmail(b.email)) {
+        setErr(fEmail, "err-email", "Enter a valid email address.");
+        ok = false;
+      }
+    }
+
+    if (!b.message) {
+      setErr(fMsg, "err-msg", "Please share a short project brief.");
+      ok = false;
+    }
+
+    if (!ok) {
+      if (statusEl) statusEl.textContent = "Please correct the highlighted fields above.";
+      const firstBad = form?.querySelector('[aria-invalid="true"]');
+      if (firstBad) firstBad.focus();
+    } else if (statusEl) {
+      statusEl.textContent = "";
+    }
+    return ok;
   };
 
   if (form) {
@@ -368,16 +567,9 @@
       e.preventDefault();
       const b = getBrief();
       if (!validateBrief(b)) return;
-      const text = [
-        "Hello Forms & Spaces,",
-        `Name: ${b.name}`,
-        `Phone: ${b.phone}`,
-        b.email ? `Email: ${b.email}` : null,
-        `Category: ${b.type}`,
-        `Project brief: ${b.message}`,
-      ].filter(Boolean).join("\n");
-      window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
-      if (statusEl) statusEl.textContent = "Opening WhatsApp with your brief...";
+      const url = buildWhatsAppUrl(b);
+      window.open(url, "_blank", "noopener,noreferrer");
+      if (statusEl) statusEl.textContent = "Opening WhatsApp with your project brief.";
     });
   }
 
@@ -385,17 +577,19 @@
     emailBtn.addEventListener("click", () => {
       const b = getBrief();
       if (!validateBrief(b)) return;
-      const subject = `Project Enquiry — ${b.type} (${b.name})`;
-      const body = [
-        `Name: ${b.name}`,
-        `Phone: ${b.phone}`,
-        b.email ? `Email: ${b.email}` : null,
-        `Category: ${b.type}`,
-        "",
-        b.message,
-      ].filter((v) => v !== null).join("\n");
-      window.location.href = `mailto:${STUDIO_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-      if (statusEl) statusEl.textContent = "Opening your email client...";
+      const { mailto } = buildEmailParts(b);
+      window.location.href = mailto;
+      if (statusEl) statusEl.textContent = "Opening your email client with your project brief.";
+    });
+  }
+
+  if (gmailBtn) {
+    gmailBtn.addEventListener("click", () => {
+      const b = getBrief();
+      if (!validateBrief(b)) return;
+      const { gmail } = buildEmailParts(b);
+      window.open(gmail, "_blank", "noopener,noreferrer");
+      if (statusEl) statusEl.textContent = "Opening Gmail compose with your project brief.";
     });
   }
 })();
