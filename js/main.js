@@ -423,7 +423,6 @@
   const form = document.getElementById("enquiry-form");
   const statusEl = document.getElementById("form-status");
   const emailBtn = document.getElementById("send-email-btn");
-  const gmailBtn = document.getElementById("form-gmail-btn");
 
   const fName = document.getElementById("f-name");
   const fPhone = document.getElementById("f-phone");
@@ -503,8 +502,7 @@
     ].filter((v) => v !== null);
     const body = bodyLines.join("\r\n");
     const mailto = `mailto:${STUDIO_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    const gmail = `https://mail.google.com/mail/?view=cm&to=${encodeURIComponent(STUDIO_EMAIL)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    return { subject, body, mailto, gmail };
+    return { subject, body, mailto };
   };
 
   // Exposed strictly for automated read-only URL validation testing
@@ -580,16 +578,6 @@
       const { mailto } = buildEmailParts(b);
       window.location.href = mailto;
       if (statusEl) statusEl.textContent = "Opening your email client with your project brief.";
-    });
-  }
-
-  if (gmailBtn) {
-    gmailBtn.addEventListener("click", () => {
-      const b = getBrief();
-      if (!validateBrief(b)) return;
-      const { gmail } = buildEmailParts(b);
-      window.open(gmail, "_blank", "noopener,noreferrer");
-      if (statusEl) statusEl.textContent = "Opening Gmail compose with your project brief.";
     });
   }
 })();
