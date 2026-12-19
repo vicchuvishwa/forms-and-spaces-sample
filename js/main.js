@@ -2,7 +2,7 @@
   "use strict";
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const WHATSAPP_NUMBER = "919894624664"; // [confirm with client]
+  const WHATSAPP_NUMBER = "919894624664"; // confirm with client
   const STUDIO_EMAIL = "formsandspaces2007@gmail.com";
 
   const CATEGORY_META = [
@@ -17,28 +17,14 @@
   const yrEl = document.getElementById("copyright-year");
   if (yrEl) yrEl.textContent = String(new Date().getFullYear());
 
-  // Sticky header scroll state + subtle hero parallax
+  // Header scroll state
   const header = document.getElementById("site-header");
-  const parallaxEl = document.querySelector("[data-parallax]");
-  let ticking = false;
-
-  const onScroll = () => {
-    if (ticking) return;
-    ticking = true;
-    requestAnimationFrame(() => {
-      const y = window.scrollY || 0;
-      if (header) header.classList.toggle("is-scrolled", y > 40);
-      if (parallaxEl && !reducedMotion) {
-        const factor = parseFloat(parallaxEl.getAttribute("data-parallax")) || 0.2;
-        if (y < window.innerHeight * 1.35) {
-          parallaxEl.style.transform = `translate3d(0, ${(y * factor).toFixed(1)}px, 0)`;
-        }
-      }
-      ticking = false;
-    });
+  const updateHeader = () => {
+    if (!header) return;
+    header.classList.toggle("is-scrolled", (window.scrollY || 0) > 48);
   };
-  window.addEventListener("scroll", onScroll, { passive: true });
-  onScroll();
+  window.addEventListener("scroll", updateHeader, { passive: true });
+  updateHeader();
 
   // Mobile navigation drawer
   const menuToggle = document.querySelector(".menu-toggle");
@@ -52,12 +38,9 @@
   };
   if (menuToggle && drawer) {
     menuToggle.addEventListener("click", () => {
-      const isOpen = menuToggle.getAttribute("aria-expanded") === "true";
-      setDrawer(!isOpen);
+      setDrawer(menuToggle.getAttribute("aria-expanded") !== "true");
     });
-    drawer.querySelectorAll("a").forEach((link) => {
-      link.addEventListener("click", () => setDrawer(false));
-    });
+    drawer.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => setDrawer(false)));
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && drawer.classList.contains("is-open")) {
         setDrawer(false);
@@ -66,10 +49,10 @@
     });
   }
 
-  // Scroll-triggered reveal animations
-  const reveals = document.querySelectorAll(".reveal");
+  // Scroll-triggered fades & image mask reveals
+  const revealEls = document.querySelectorAll(".reveal, .reveal-mask");
   if (!reducedMotion && "IntersectionObserver" in window) {
-    const revObserver = new IntersectionObserver(
+    const io = new IntersectionObserver(
       (entries, obs) => {
         entries.forEach((entry) => {
           if (entry.isIntersecting) {
@@ -78,14 +61,37 @@
           }
         });
       },
-      { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
+      { threshold: 0.12, rootMargin: "0px 0px -36px 0px" }
     );
-    reveals.forEach((el) => revObserver.observe(el));
+    revealEls.forEach((el) => io.observe(el));
   } else {
-    reveals.forEach((el) => el.classList.add("is-visible"));
+    revealEls.forEach((el) => el.classList.add("is-visible"));
   }
 
-  // Animated counters (Quick Facts: 20+, 700+)
+  // Hide compact WhatsApp button when Hero, Contact, or Footer is in view
+  // (keeps Hero buttons & Contact form 100% unobstructed)
+  const waBtn = document.getElementById("wa-float");
+  const heroSec = document.getElementById("top");
+  const contactSec = document.getElementById("contact");
+  const footerSec = document.querySelector(".site-footer");
+  if (waBtn && "IntersectionObserver" in window) {
+    const visibleSections = new Set();
+    const waObs = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) visibleSections.add(entry.target);
+          else visibleSections.delete(entry.target);
+        });
+        waBtn.classList.toggle("is-hidden", visibleSections.size > 0);
+      },
+      { threshold: 0.08 }
+    );
+    if (heroSec) waObs.observe(heroSec);
+    if (contactSec) waObs.observe(contactSec);
+    if (footerSec) waObs.observe(footerSec);
+  }
+
+  // Animated counters (20+, 700+)
   const counters = document.querySelectorAll(".counter");
   const animateCounter = (el) => {
     const target = parseInt(el.dataset.target || "0", 10);
@@ -94,16 +100,15 @@
       el.textContent = `${target}${suffix}`;
       return;
     }
-    const duration = 1200;
+    const duration = 1250;
     const start = performance.now();
-    const step = (now) => {
+    const tick = (now) => {
       const p = Math.min((now - start) / duration, 1);
       const eased = 1 - Math.pow(1 - p, 3);
-      const val = Math.round(eased * target);
-      el.textContent = `${val}${suffix}`;
-      if (p < 1) requestAnimationFrame(step);
+      el.textContent = `${Math.round(eased * target)}${suffix}`;
+      if (p < 1) requestAnimationFrame(tick);
     };
-    requestAnimationFrame(step);
+    requestAnimationFrame(tick);
   };
   if ("IntersectionObserver" in window && !reducedMotion) {
     const cObs = new IntersectionObserver(
@@ -115,12 +120,69 @@
           }
         });
       },
-      { threshold: 0.4 }
+      { threshold: 0.35 }
     );
     counters.forEach((c) => cObs.observe(c));
   }
 
-  // Click-to-play Showreel (no autoplay on initial load)
+  // Cursor-following preview on Project Index (desktop hover only)
+  const indexEl = document.getElementById("project-index");
+  const preview = document.getElementById("cursor-preview");
+  const previewImg = document.getElementById("cursor-preview-img");
+  const canHover = window.matchMedia("(min-width: 900px) and (hover: hover)").matches;
+
+  if (indexEl && preview && previewImg && canHover) {
+    let targetX = 0, targetY = 0, curX = 0, curY = 0, active = false, rafId = null;
+
+    const lerp = () => {
+      curX += (targetX - curX) * 0.16;
+      curY += (targetY - curY) * 0.16;
+      preview.style.transform = `translate3d(${(curX + 26).toFixed(1)}px, ${(curY - 110).toFixed(1)}px, 0) scale(${active ? 1 : 0.92})`;
+      if (active || Math.abs(targetX - curX) > 0.5 || Math.abs(targetY - curY) > 0.5) {
+        rafId = requestAnimationFrame(lerp);
+      } else {
+        rafId = null;
+      }
+    };
+
+    const showAt = (e, src, alt) => {
+      if (src && previewImg.getAttribute("src") !== src) {
+        previewImg.src = src;
+        previewImg.alt = alt || "";
+      }
+      targetX = Math.min(e.clientX, window.innerWidth - 420);
+      targetY = Math.max(130, Math.min(e.clientY, window.innerHeight - 130));
+      if (!active) {
+        curX = targetX;
+        curY = targetY;
+      }
+      active = true;
+      preview.classList.add("is-active");
+      if (!rafId) rafId = requestAnimationFrame(lerp);
+    };
+
+    indexEl.querySelectorAll(".index-item").forEach((item) => {
+      const src = item.dataset.preview;
+      const alt = item.dataset.previewAlt || "";
+      item.addEventListener("mouseenter", (e) => showAt(e, src, alt));
+      item.addEventListener("mousemove", (e) => showAt(e, src, alt));
+    });
+
+    indexEl.addEventListener("mouseleave", () => {
+      active = false;
+      preview.classList.remove("is-active");
+    });
+
+    // Hide floating preview whenever scrolling away or opening lightbox
+    window.addEventListener("scroll", () => {
+      if (active) {
+        active = false;
+        preview.classList.remove("is-active");
+      }
+    }, { passive: true });
+  }
+
+  // Click-to-play Showreel (no autoplay)
   const playBtn = document.getElementById("play-showreel");
   const player = document.getElementById("showreel-player");
   if (playBtn && player) {
@@ -129,7 +191,7 @@
       if (!vid) return;
       const iframe = document.createElement("iframe");
       iframe.src = `https://www.youtube.com/embed/${vid}?autoplay=1&rel=0`;
-      iframe.title = "Forms & Spaces — Showreel of the Month";
+      iframe.title = "Forms & Spaces Showreel";
       iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
       iframe.allowFullscreen = true;
       player.innerHTML = "";
@@ -137,7 +199,7 @@
     });
   }
 
-  // Keyboard-accessible Gallery Lightbox
+  // Fullscreen Keyboard & Swipe Accessible Lightbox
   const lb = document.getElementById("lightbox");
   const lbImg = document.getElementById("lb-img");
   const lbCap = document.getElementById("lb-caption");
@@ -205,9 +267,8 @@
       lbCap.textContent = it.caption || "";
       lbCounter.textContent = `${pad2(activeIdx + 1)} / ${pad2(items.length)}`;
       lbImg.classList.remove("is-switching");
-      // Preload neighbor
       const nextIt = items[(activeIdx + 1) % items.length];
-      if (nextIt) { const p = new Image(); p.src = nextIt.src; }
+      if (nextIt) { const pre = new Image(); pre.src = nextIt.src; }
     };
     if (!reducedMotion && lbImg.getAttribute("src")) {
       lbImg.classList.add("is-switching");
@@ -216,11 +277,11 @@
       apply();
     }
     if (lbThumbs) {
-      Array.from(lbThumbs.children).forEach((el, i) => {
-        el.classList.toggle("is-active", i === activeIdx);
-      });
+      Array.from(lbThumbs.children).forEach((el, i) => el.classList.toggle("is-active", i === activeIdx));
       const activeThumb = lbThumbs.children[activeIdx];
-      if (activeThumb) activeThumb.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", inline: "center", block: "nearest" });
+      if (activeThumb) {
+        activeThumb.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", inline: "center", block: "nearest" });
+      }
     }
   };
 
@@ -236,6 +297,7 @@
 
   const openGallery = (cat, triggerEl) => {
     if (!lb) return;
+    if (preview) preview.classList.remove("is-active");
     lastTrigger = triggerEl || document.activeElement;
     lb.hidden = false;
     document.body.style.overflow = "hidden";
@@ -251,7 +313,7 @@
     if (lastTrigger && typeof lastTrigger.focus === "function") lastTrigger.focus();
   };
 
-  document.querySelectorAll("[data-gallery]").forEach((btn) => {
+  document.querySelectorAll("button[data-gallery]").forEach((btn) => {
     btn.addEventListener("click", () => openGallery(btn.dataset.gallery, btn));
   });
 
@@ -284,18 +346,17 @@
   const statusEl = document.getElementById("form-status");
   const emailBtn = document.getElementById("send-email-btn");
 
-  const getBrief = () => {
-    const name = (document.getElementById("f-name")?.value || "").trim();
-    const phone = (document.getElementById("f-phone")?.value || "").trim();
-    const email = (document.getElementById("f-email")?.value || "").trim();
-    const type = document.getElementById("f-type")?.value || "Residential";
-    const message = (document.getElementById("f-msg")?.value || "").trim();
-    return { name, phone, email, type, message };
-  };
+  const getBrief = () => ({
+    name: (document.getElementById("f-name")?.value || "").trim(),
+    phone: (document.getElementById("f-phone")?.value || "").trim(),
+    email: (document.getElementById("f-email")?.value || "").trim(),
+    type: document.getElementById("f-type")?.value || "Residential",
+    message: (document.getElementById("f-msg")?.value || "").trim(),
+  });
 
   const validateBrief = (b) => {
     if (!b.name || !b.phone || !b.message) {
-      if (statusEl) statusEl.textContent = "Please fill in your name, phone number, and project brief.";
+      if (statusEl) statusEl.textContent = "Please enter your name, phone number, and project brief.";
       return false;
     }
     if (statusEl) statusEl.textContent = "";
@@ -308,16 +369,15 @@
       const b = getBrief();
       if (!validateBrief(b)) return;
       const text = [
-        `Hello Forms & Spaces,`,
+        "Hello Forms & Spaces,",
         `Name: ${b.name}`,
         `Phone: ${b.phone}`,
         b.email ? `Email: ${b.email}` : null,
         `Category: ${b.type}`,
-        `Brief: ${b.message}`,
+        `Project brief: ${b.message}`,
       ].filter(Boolean).join("\n");
-      const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
-      window.open(url, "_blank", "noopener,noreferrer");
-      if (statusEl) statusEl.textContent = "Opening WhatsApp with your enquiry brief...";
+      window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+      if (statusEl) statusEl.textContent = "Opening WhatsApp with your brief...";
     });
   }
 
@@ -331,11 +391,11 @@
         `Phone: ${b.phone}`,
         b.email ? `Email: ${b.email}` : null,
         `Category: ${b.type}`,
-        ``,
+        "",
         b.message,
       ].filter((v) => v !== null).join("\n");
       window.location.href = `mailto:${STUDIO_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-      if (statusEl) statusEl.textContent = "Opening your email client with your brief...";
+      if (statusEl) statusEl.textContent = "Opening your email client...";
     });
   }
 })();
